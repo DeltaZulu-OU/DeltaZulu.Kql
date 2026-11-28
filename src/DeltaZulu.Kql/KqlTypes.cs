@@ -351,9 +351,17 @@ public static class KqlTypes
 
                 // In range but binary floating point does not map exactly onto a
                 // decimal carrier, so the conversion is recorded as narrowed.
-                result = KqlValue.Decimal((decimal)d);
-                reason = KqlLossReason.Narrowed;
-                return true;
+                try
+                {
+                    result = KqlValue.Decimal((decimal)d);
+                    reason = KqlLossReason.Narrowed;
+                    return true;
+                }
+                catch (OverflowException)
+                {
+                    // The double representation of decimal.MaxValue rounds outward.
+                    return Reject(target, KqlLossReason.OutOfRange, out result, out reason);
+                }
             default:
                 return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
         }

@@ -76,6 +76,19 @@ public sealed class TryNormalizeTests
     }
 
     [TestMethod]
+    public void RealIntoDecimal_RejectsRoundedBoundariesWithoutThrowing()
+    {
+        AssertRejected((double)decimal.MaxValue, ScalarTypes.Decimal, KqlLossReason.OutOfRange);
+        AssertRejected((double)decimal.MinValue, ScalarTypes.Decimal, KqlLossReason.OutOfRange);
+        foreach (var input in new[] { Math.BitDecrement((double)decimal.MaxValue), Math.BitIncrement((double)decimal.MinValue), double.Epsilon })
+        {
+            Assert.IsTrue(KqlTypes.TryNormalize(input, ScalarTypes.Decimal, out var value, out var reason));
+            Assert.IsInstanceOfType<decimal>(value.Value);
+            Assert.AreEqual(KqlLossReason.Narrowed, reason);
+        }
+    }
+
+    [TestMethod]
     public void UlongAboveLongMaxValue_IsOutOfRange()
     {
         // The alias table maps ulong onto long (CON-0005), so everything above
