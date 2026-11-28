@@ -178,6 +178,23 @@ public sealed class TryNormalizeTests
     }
 
     [TestMethod]
+    public void DateTimeLocal_BoundariesDoNotSilentlyClamp()
+    {
+        foreach (var wall in new[] { DateTime.MinValue, DateTime.MaxValue })
+        {
+            var local = DateTime.SpecifyKind(wall, DateTimeKind.Local);
+            var zone = TimeZoneInfo.Local;
+            var ticks = wall.Ticks - zone.GetUtcOffset(wall).Ticks;
+            if (zone.IsInvalidTime(wall) || zone.IsAmbiguousTime(wall))
+                AssertRejected(local, ScalarTypes.DateTime, KqlLossReason.Unrepresentable);
+            else if (ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks)
+                AssertRejected(local, ScalarTypes.DateTime, KqlLossReason.OutOfRange);
+            else
+                AssertAccepted(local, ScalarTypes.DateTime, new DateTime(ticks, DateTimeKind.Utc));
+        }
+    }
+
+    [TestMethod]
     public void DateTimeUnspecified_IsUnrepresentable()
     {
         // An unspecified DateTime names no instant. Assuming UTC invents one;

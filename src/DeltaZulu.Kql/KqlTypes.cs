@@ -176,8 +176,10 @@ public static class KqlTypes
     /// </returns>
     /// <remarks>
     /// <para>
-    /// This method <b>never throws</b> and <b>never rounds to fit</b>. A value that
-    /// does not fit is rejected as this field, leaving the rest of the record intact.
+    /// The target must be non-null. Unsupported targets return an uninitialized result.
+    /// Supported conversions may lose precision when reported as Narrowed; values
+    /// outside the carrier range are rejected. Input collections must remain stable
+    /// during conversion.
     /// </para>
     /// <para>
     /// That per-field rejection <i>refines</i> reject-not-coerce (DEC-0003); it does
@@ -440,9 +442,10 @@ public static class KqlTypes
             // CON-0001: KQL datetime is UTC-only.
             DateTime { Kind: DateTimeKind.Utc } d
                 => Accept(KqlValue.DateTime(d), out result, out reason),
-            // Local carries a known instant, so the conversion is exact.
+            // Local wall-clock values require the current host's timezone. Reject
+            // ambiguous, invalid or out-of-range instants rather than guessing.
             DateTime { Kind: DateTimeKind.Local } d
-                => Accept(KqlValue.DateTime(d.ToUniversalTime()), out result, out reason),
+                => NormalizeLocalDateTime(d, target, out result, out reason),
             // Unspecified names no instant. Treating it as UTC would invent one, and
             // treating it as local would make the result depend on where it was read.
             DateTime { Kind: DateTimeKind.Unspecified }
@@ -453,4 +456,22 @@ public static class KqlTypes
                 => Accept(KqlValue.DateTime(dto.UtcDateTime), out result, out reason),
             _ => Reject(target, KqlLossReason.Unrepresentable, out result, out reason),
         };
+    private static bool NormalizeLocalDateTime(
+        DateTime value, ScalarSymbol target, out KqlValue result, out KqlLossReason reason)
+    {
+        var wallClock = DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
+        var zone = TimeZoneInfo.Local;
+        if (zone.IsAmbiguousTime(wallClock) || zone.IsInvalidTime(wallClock))
+        {
+            return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
+        }
+
+        var ticks = wallClock.Ticks - zone.GetUtcOffset(wallClock).Ticks;
+        if (ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks)
+        {
+            return Reject(target, KqlLossReason.OutOfRange, out result, out reason);
+        }
+
+        return Accept(KqlValue.DateTime(new DateTime(ticks, DateTimeKind.Utc)), out result, out reason);
+    }
 }

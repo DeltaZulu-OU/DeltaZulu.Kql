@@ -3,7 +3,7 @@
   <PropertyGroup>
     <PackageId>DeltaZulu.Kql</PackageId>
     <IsPackable>true</IsPackable>
-    <Description>The DeltaZulu KQL type contract: surfaced scalar types, their CLR carriers, and per-field normalisation that never throws and never rounds.</Description>
+    <Description>The DeltaZulu KQL type contract: surfaced scalar types, their CLR carriers, and per-field normalisation with explicit conversion-loss diagnostics.</Description>
     <PackageReadmeFile>PACKAGE_README.md</PackageReadmeFile>
   </PropertyGroup>
 

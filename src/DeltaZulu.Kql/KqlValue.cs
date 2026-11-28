@@ -125,7 +125,7 @@ public readonly struct KqlValue : IEquatable<KqlValue>
     /// <summary>Inequality operator.</summary>
     public static bool operator !=(KqlValue left, KqlValue right) => !left.Equals(right);
 
-    /// <inheritdoc/>
+    /// <summary>Human-readable diagnostics only; not a wire encoding or persistent identity.</summary>
     public override string ToString() =>
-        IsNull ? $"{Type?.Name ?? "?"}(null)" : $"{Type.Name}({Value})";
+        IsNull ? $"{Type?.Name ?? "?"}(null)" : FormattableString.Invariant($"{Type.Name}({Value})");
 }
