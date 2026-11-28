@@ -92,8 +92,7 @@ public readonly struct KqlValue : IEquatable<KqlValue>
         if (value.Kind != DateTimeKind.Utc)
         {
             throw new ArgumentException(
-                "KQL datetime is UTC-only. Convert with ToUniversalTime() for a local " +
-                "value; an unspecified value has no known instant and must be rejected.",
+                "KQL datetime is UTC-only. Resolve the source instant before constructing a value.",
                 nameof(value));
         }
 
@@ -109,14 +108,14 @@ public readonly struct KqlValue : IEquatable<KqlValue>
     /// <summary>A KQL <c>dynamic</c>.</summary>
     public static KqlValue Dynamic(object? value) => new(ScalarTypes.Dynamic, value);
 
-    /// <inheritdoc/>
+    /// <summary>CLR typed-value equality, not KQL expression equality. Dynamic values use their underlying CLR equality.</summary>
     public bool Equals(KqlValue other) =>
         Equals(Type, other.Type) && Equals(Value, other.Value);
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is KqlValue other && Equals(other);
 
-    /// <inheritdoc/>
+    /// <summary>In-process CLR hash only; not a persistent or cross-process identifier.</summary>
     public override int GetHashCode() => HashCode.Combine(Type, Value);
 
     /// <summary>Equality operator.</summary>

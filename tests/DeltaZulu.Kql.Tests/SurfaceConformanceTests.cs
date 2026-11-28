@@ -130,4 +130,16 @@ public sealed class SurfaceConformanceTests
             "Widening lattice differs from CON-0004. Actual: " +
             string.Join(", ", actual.Select(p => $"{p.Item1}>{p.Item2}")));
     }
+    [TestMethod]
+    public void PrimitiveEqualityIsTypedClrEquality()
+    {
+        Assert.AreEqual(KqlValue.Int(42), KqlValue.Int(42));
+        Assert.AreEqual(KqlValue.Int(42).GetHashCode(), KqlValue.Int(42).GetHashCode());
+        Assert.AreNotEqual(KqlValue.Int(42), KqlValue.Long(42));
+        Assert.AreEqual(KqlValue.Null(ScalarTypes.Int), KqlValue.Null(ScalarTypes.Int));
+        Assert.AreNotEqual(KqlValue.Null(ScalarTypes.Int), KqlValue.Null(ScalarTypes.Long));
+        Assert.AreNotEqual(default(KqlValue), KqlValue.Null(ScalarTypes.Int));
+        Assert.AreEqual(KqlValue.Real(double.NaN), KqlValue.Real(double.NaN));
+        Assert.AreEqual(KqlValue.Real(-0.0), KqlValue.Real(0.0));
+    }
 }

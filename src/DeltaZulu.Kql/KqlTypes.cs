@@ -81,15 +81,14 @@ public static class KqlTypes
         // The carrier map must be total over the surfaced set. Asserting it here
         // turns a missing carrier into a startup failure rather than a per-value
         // surprise on whichever record first happens to use that type.
-        var unmapped = All.Where(s => !Carriers.ContainsKey(s.Name))
-                          .Select(s => s.Name)
-                          .ToArray();
-        if (unmapped.Length > 0 || !Carriers.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(All.Select(s => s.Name)))
+        var names = All.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        var missing = names.Except(Carriers.Keys).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        var unexpected = Carriers.Keys.Except(names).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        if (missing.Length != 0 || unexpected.Length != 0)
         {
             throw new InvalidOperationException(
-                $"ClrCarrier is not total over KqlTypes.All: no carrier for " +
-                $"{string.Join(", ", unmapped)}. The Kusto.Language version in use " +
-                $"surfaces a scalar this contract does not map.");
+                $"Scalar catalogue and carrier map differ. Missing carriers: [{string.Join(", ", missing)}]; " +
+                $"unexpected carriers: [{string.Join(", ", unexpected)}].");
         }
     }
 
@@ -164,15 +163,15 @@ public static class KqlTypes
     /// <param name="value">The value to carry. Null yields a typed null.</param>
     /// <param name="target">The <b>declared</b> target type.</param>
     /// <param name="result">
-    /// The normalised value on success, or a typed null of <paramref name="target"/>
-    /// on failure. Never a value of some other type.
+    /// The normalised value on success, a typed null on failure for a supported target,
+    /// or an uninitialized value for an unsupported target.
     /// </param>
     /// <param name="reason">Why representation was lossy or impossible.</param>
     /// <returns>
     /// True when a value was produced — including when
     /// <paramref name="reason"/> is <see cref="KqlLossReason.Narrowed"/>, where the
     /// value exists but precision may have been lost. False when no value could be
-    /// produced, in which case <paramref name="result"/> is a typed null.
+    /// produced; see <paramref name="result"/> for the failure representation.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -308,7 +307,7 @@ public static class KqlTypes
                 // Beyond 2^53 a double cannot hold every long exactly. The value is
                 // still produced — the loss is recorded, not hidden.
                 // Not Math.Abs: Math.Abs(long.MinValue) throws OverflowException,
-                // and this method must never throw for any input.
+                // so avoid taking the absolute value.
                 const long ExactIntegerLimit = 1L << 53;
                 var exact = l is >= -ExactIntegerLimit and <= ExactIntegerLimit;
                 result = KqlValue.Real(l);
