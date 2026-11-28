@@ -96,9 +96,9 @@ jobs:
           {
               if (!Equals(carrier.Invoke(null, new object[] { all[i] }), carriers[i])) throw new Exception("Carrier mismatch");
               if (!ReferenceEquals(fromName.Invoke(null, new object[] { names[i] }), all[i])) throw new Exception("Symbol mismatch");
-              object?[] args = { null, all[i], null, null };
-              if (!Equals(normalize.Invoke(null, args), true) || !Equals(args[3]!.ToString(), "None")) throw new Exception("Null normalization failed");
-              if (!Equals(args[2]!.GetType().GetProperty("IsNull")!.GetValue(args[2]), true)) throw new Exception("Typed null missing");
+              object?[] normalizeArgs = { null, all[i], null, null };
+              if (!Equals(normalize.Invoke(null, normalizeArgs), true) || !Equals(normalizeArgs[3]!.ToString(), "None")) throw new Exception("Null normalization failed");
+              if (!Equals(normalizeArgs[2]!.GetType().GetProperty("IsNull")!.GetValue(normalizeArgs[2]), true)) throw new Exception("Typed null missing");
           }
           foreach (var name in new[] { "single", "type", "null" })
               if (fromName.Invoke(null, new object[] { name }) != null) throw new Exception("Unexpected alias: " + name);
