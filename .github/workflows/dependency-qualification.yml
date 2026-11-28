@@ -27,6 +27,11 @@ jobs:
           dotnet test -c Release --no-build
           dotnet pack -c Release --no-build --no-restore -o artifacts
           git diff -- '**/packages.lock.json'
+          for file in $(git ls-files '*packages.lock.json'); do
+            echo "LOCKFILE_BEGIN $file"
+            cat "$file"
+            echo "LOCKFILE_END $file"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: dependency-candidate
