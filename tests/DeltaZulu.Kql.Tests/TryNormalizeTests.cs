@@ -114,7 +114,31 @@ public sealed class TryNormalizeTests
 
         Assert.IsTrue(ok);
         Assert.AreEqual(KqlLossReason.None, why);
-        Assert.IsInstanceOfType<string>(v.Value);
+        Assert.AreEqual("{\"k\":\"v\"}", v.Value);
+    }
+
+    [TestMethod]
+    public void DynamicIntoString_PreservesNestedValues()
+    {
+        AssertAccepted(new Dictionary<string, object?> { ["items"] = new object?[] { 1, true, null, "x" } },
+            ScalarTypes.String, "{\"items\":[1,true,null,\"x\"]}");
+    }
+
+    [TestMethod]
+    public void DynamicIntoString_RejectsUnsupportedObjectsAndCycles()
+    {
+        Assert.IsFalse(KqlTypes.TryNormalize(new ThrowingFormatter(), ScalarTypes.String, out var rejected, out var reason));
+        Assert.IsTrue(rejected.IsNull);
+        Assert.AreEqual(KqlLossReason.Unrepresentable, reason);
+        var cycle = new List<object?>();
+        cycle.Add(cycle);
+        AssertRejected(cycle, ScalarTypes.String, KqlLossReason.Unrepresentable);
+        AssertRejected(new object?[] { double.NaN }, ScalarTypes.String, KqlLossReason.Unrepresentable);
+    }
+
+    private sealed class ThrowingFormatter
+    {
+        public override string ToString() => throw new InvalidOperationException("Must not format arbitrary objects");
     }
 
     [TestMethod]
