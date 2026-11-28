@@ -78,6 +78,7 @@ jobs:
           cat > Program.cs <<'EOF'
           using System.Collections;
           using System.Reflection;
+          using System.Reflection.Metadata;
           using Kusto.Language.Symbols;
           var assembly = Assembly.Load("DeltaZulu.Kql");
           var kusto = typeof(ScalarSymbol).Assembly;
@@ -104,6 +105,32 @@ jobs:
               if (fromName.Invoke(null, new object[] { name }) != null) throw new Exception("Unexpected alias: " + name);
           object?[] widened = { 42, ScalarTypes.Long, null, null };
           if (!Equals(normalize.Invoke(null, widened), true) || !Equals(widened[3]!.ToString(), "None")) throw new Exception("Widening failed");
+          // CON-0021: verify the actual runtime enum values, then ensure the
+          // packed scalar library has no dependency on that enum's numbering.
+          var syntaxKind = kusto.GetType("Kusto.Language.Syntax.SyntaxKind", true)!;
+          var memberNames = new[] { "StringLiteralExpression", "LongLiteralExpression", "EqualExpression", "GreaterThanExpression", "AndExpression" };
+          var expectedKinds = expected == "9.2.0" ? new[] { 439, 433, 487, 485, 489 } : new[] { 348, 342, 406, 404, 408 };
+          for (int i = 0; i < memberNames.Length; i++)
+          {
+              var actual = Convert.ToInt32(Enum.Parse(syntaxKind, memberNames[i]));
+              Console.WriteLine($"SyntaxKind.{memberNames[i]} = {actual}");
+              if (actual != expectedKinds[i]) throw new Exception("CON-0021 runtime enum mismatch");
+          }
+          using (var stream = File.OpenRead(assembly.Location))
+          using (var pe = new System.Reflection.PortableExecutable.PEReader(stream))
+          {
+              var metadata = pe.GetMetadataReader();
+              foreach (var handle in metadata.TypeReferences)
+              {
+                  var reference = metadata.GetTypeReference(handle);
+                  if (metadata.GetString(reference.Namespace) == "Kusto.Language.Syntax")
+                      throw new Exception("Unexpected syntax dependency in scalar contract: " + metadata.GetString(reference.Name));
+              }
+          }
+          Console.WriteLine("CON-0021: runtime enum instability confirmed; packed scalar library has no Kusto.Language.Syntax type references.");
+          var expectedWidening = new[] { "decimal>int", "decimal>long", "decimal>real", "long>int", "real>int", "real>long", "string>dynamic" };
+          var actualWidening = (from a in all from b in all where a.IsWiderThan(b) select $"{a.Name}>{b.Name}").ToArray();
+          if (!actualWidening.OrderBy(x => x).SequenceEqual(expectedWidening.OrderBy(x => x))) throw new Exception("Widening lattice mismatch");
           Console.WriteLine("Packed binary scalar contract passed.");
           EOF
           dotnet restore --source "$(dirname "$package")" --source https://api.nuget.org/v3/index.json
