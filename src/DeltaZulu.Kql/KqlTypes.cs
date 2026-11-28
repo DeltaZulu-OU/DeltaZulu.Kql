@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using System.Globalization;
-using System.Text.Json;
 using Kusto.Language.Symbols;
 
 namespace DeltaZulu.Kql;
@@ -385,49 +384,10 @@ public static class KqlTypes
             return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
         }
 
-        // Only explicitly supported JSON-shaped values may be rendered. Do not
-        // invoke arbitrary CLR formatters, property getters or custom converters.
-        if (!IsJsonValue(value, 0))
-        {
-            return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
-        }
-
-        try
-        {
-            return Accept(KqlValue.String(JsonSerializer.Serialize(value)), out result, out reason);
-        }
-        catch (JsonException)
-        {
-            return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
-        }
-        catch (ArgumentException)
-        {
-            return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
-        }
-    }
-
-    private static bool IsJsonValue(object? value, int depth)
-    {
-        // Match the serializer's default nesting limit and reject cycles without
-        // unbounded recursion. Exact collection types exclude custom enumeration.
-        if (depth >= 64)
-        {
-            return false;
-        }
-
-        return value switch
-        {
-            null or string or bool or byte or sbyte or short or ushort or int or uint or long or ulong or decimal => true,
-            double d => double.IsFinite(d),
-            float f => float.IsFinite(f),
-            Dictionary<string, object?> map when map.GetType() == typeof(Dictionary<string, object?>)
-                => map.Values.All(item => IsJsonValue(item, depth + 1)),
-            List<object?> list when list.GetType() == typeof(List<object?>)
-                => list.All(item => IsJsonValue(item, depth + 1)),
-            object?[] array when array.GetType() == typeof(object[])
-                => array.All(item => IsJsonValue(item, depth + 1)),
-            _ => false,
-        };
+        var rendered = Convert.ToString(value, CultureInfo.InvariantCulture);
+        return rendered is null
+            ? Reject(target, KqlLossReason.Unrepresentable, out result, out reason)
+            : Accept(KqlValue.String(rendered), out result, out reason);
     }
 
     private static bool IsScalarCarrier(object value) => value
