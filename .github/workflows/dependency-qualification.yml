@@ -37,3 +37,74 @@ jobs:
           path: |
             **/packages.lock.json
             artifacts/*.nupkg
+
+  packed-consumer:
+    needs: qualify
+    strategy:
+      fail-fast: false
+      matrix:
+        kusto: ['9.2.0', '12.4.1']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v7
+        with:
+          name: dependency-candidate-ubuntu-latest
+          path: candidate
+      - name: Qualify identical packed binary
+        shell: bash
+        env:
+          KUSTO_VERSION: ${{ matrix.kusto }}
+        run: |
+          set -euo pipefail
+          package="$(find "$PWD/candidate" -name 'DeltaZulu.Kql.1.1.0.nupkg' -print -quit)"
+          test -f "$package"
+          sha256sum "$package"
+          cd "$(mktemp -d)"
+          cat > Consumer.csproj <<EOF
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="DeltaZulu.Kql" Version="[1.1.0]" />
+              <PackageReference Include="Microsoft.Azure.Kusto.Language" Version="[$KUSTO_VERSION]" />
+            </ItemGroup>
+          </Project>
+          EOF
+          cat > Program.cs <<'EOF'
+          using System.Collections;
+          using System.Reflection;
+          using Kusto.Language.Symbols;
+          var assembly = Assembly.Load("DeltaZulu.Kql");
+          var kusto = typeof(ScalarSymbol).Assembly;
+          Console.WriteLine($"Kql: {assembly.FullName}; Kusto: {kusto.FullName}");
+          var expected = Environment.GetEnvironmentVariable("KUSTO_VERSION")!;
+          if (kusto.GetName().Version!.ToString(3) != expected) throw new Exception("Unexpected Kusto assembly version");
+          var types = assembly.GetType("DeltaZulu.Kql.KqlTypes", true)!;
+          var all = ((IEnumerable)types.GetProperty("All")!.GetValue(null)!).Cast<ScalarSymbol>().ToArray();
+          var names = new[] { "bool", "datetime", "decimal", "dynamic", "guid", "int", "long", "real", "string", "timespan" };
+          if (!all.Select(x => x.Name).SequenceEqual(names)) throw new Exception("Scalar surface mismatch");
+          var carriers = new[] { typeof(bool), typeof(DateTime), typeof(decimal), typeof(object), typeof(Guid), typeof(int), typeof(long), typeof(double), typeof(string), typeof(TimeSpan) };
+          var carrier = types.GetMethod("ClrCarrier")!;
+          var fromName = types.GetMethod("FromName")!;
+          var normalize = types.GetMethod("TryNormalize")!;
+          for (int i = 0; i < all.Length; i++)
+          {
+              if (!Equals(carrier.Invoke(null, new object[] { all[i] }), carriers[i])) throw new Exception("Carrier mismatch");
+              if (!ReferenceEquals(fromName.Invoke(null, new object[] { names[i] }), all[i])) throw new Exception("Symbol mismatch");
+              object?[] args = { null, all[i], null, null };
+              if (!Equals(normalize.Invoke(null, args), true) || !Equals(args[3]!.ToString(), "None")) throw new Exception("Null normalization failed");
+              if (!Equals(args[2]!.GetType().GetProperty("IsNull")!.GetValue(args[2]), true)) throw new Exception("Typed null missing");
+          }
+          foreach (var name in new[] { "single", "type", "null" })
+              if (fromName.Invoke(null, new object[] { name }) != null) throw new Exception("Unexpected alias: " + name);
+          object?[] widened = { 42, ScalarTypes.Long, null, null };
+          if (!Equals(normalize.Invoke(null, widened), true) || !Equals(widened[3]!.ToString(), "None")) throw new Exception("Widening failed");
+          Console.WriteLine("Packed binary scalar contract passed.");
+          EOF
+          dotnet restore --source "$(dirname "$package")" --source https://api.nuget.org/v3/index.json
+          dotnet run -c Release --no-restore
