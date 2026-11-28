@@ -84,6 +84,29 @@ public sealed class SurfaceConformanceTests
     }
 
     [TestMethod]
+    public void CatalogueCannotBeModified()
+    {
+        var list = (IList<ScalarSymbol>)KqlTypes.All;
+        Assert.IsTrue(list.IsReadOnly);
+        Assert.ThrowsExactly<NotSupportedException>(() => list[0] = ScalarTypes.Type);
+    }
+
+    [TestMethod]
+    public void TypedNullRejectsUnsupportedType()
+        => Assert.ThrowsExactly<ArgumentException>(() => KqlValue.Null(ScalarTypes.Type));
+
+    [TestMethod]
+    public void DefaultValueIsDistinguishableFromTypedNull()
+    {
+        Assert.IsFalse(default(KqlValue).IsInitialized);
+        Assert.IsTrue(KqlValue.Null(ScalarTypes.Long).IsInitialized);
+        Assert.IsTrue(KqlValue.Null(ScalarTypes.Long).IsNull);
+        Assert.IsFalse(KqlTypes.TryNormalize(null, ScalarTypes.Type, out var result, out var reason));
+        Assert.IsFalse(result.IsInitialized);
+        Assert.AreEqual(KqlLossReason.Unrepresentable, reason);
+    }
+
+    [TestMethod]
     public void WideningAgreesWithIsWiderThan()
     {
         // The estate does not maintain its own widening table; it asks

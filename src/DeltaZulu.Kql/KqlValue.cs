@@ -36,7 +36,10 @@ public readonly struct KqlValue : IEquatable<KqlValue>
     /// </summary>
     public object? Value { get; }
 
-    /// <summary>True when this is a typed null.</summary>
+    /// <summary>False for a default-initialized value without a declared type.</summary>
+    public bool IsInitialized => Type is not null;
+
+    /// <summary>True when the carried value is null. Check IsInitialized to distinguish a typed null from default.</summary>
     public bool IsNull => Value is null;
 
     /// <summary>A typed null of <paramref name="type"/>.</summary>
@@ -48,6 +51,11 @@ public readonly struct KqlValue : IEquatable<KqlValue>
     public static KqlValue Null(ScalarSymbol type)
     {
         ArgumentNullException.ThrowIfNull(type);
+        if (!KqlTypes.IsSupported(type))
+        {
+            throw new ArgumentException("The type is not a supported KQL scalar.", nameof(type));
+        }
+
         return new KqlValue(type, null);
     }
 

@@ -53,9 +53,9 @@ public static class KqlTypes
 
     static KqlTypes()
     {
-        All = [.. ScalarTypes.All
+        All = Array.AsReadOnly(ScalarTypes.All
             .Where(s => !ExcludedFromSurface.Contains(s.Name, StringComparer.Ordinal))
-            .OrderBy(s => s.Name, StringComparer.Ordinal)];
+            .OrderBy(s => s.Name, StringComparer.Ordinal).ToArray());
 
         Carriers = new Dictionary<string, Type>(StringComparer.Ordinal)
         {
@@ -83,7 +83,7 @@ public static class KqlTypes
         var unmapped = All.Where(s => !Carriers.ContainsKey(s.Name))
                           .Select(s => s.Name)
                           .ToArray();
-        if (unmapped.Length > 0)
+        if (unmapped.Length > 0 || !Carriers.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(All.Select(s => s.Name)))
         {
             throw new InvalidOperationException(
                 $"ClrCarrier is not total over KqlTypes.All: no carrier for " +
@@ -137,10 +137,10 @@ public static class KqlTypes
             return null;
         }
 
-        return ExcludedFromSurface.Contains(symbol.Name, StringComparer.Ordinal)
-            ? null
-            : symbol;
+        return IsSupported(symbol) ? symbol : null;
     }
+
+    internal static bool IsSupported(ScalarSymbol type) => Carriers.ContainsKey(type.Name);
 
     /// <summary>The CLR type that carries values of <paramref name="type"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -198,7 +198,7 @@ public static class KqlTypes
     {
         ArgumentNullException.ThrowIfNull(target);
 
-        if (!Carriers.ContainsKey(target.Name))
+        if (!IsSupported(target))
         {
             result = default;
             reason = KqlLossReason.Unrepresentable;
