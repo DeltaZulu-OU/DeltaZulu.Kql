@@ -1,0 +1,71 @@
+name: Publish qualified DeltaZulu.Kql 2.0.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/release/DeltaZulu.Kql.2.0.0.json'
+permissions:
+  contents: read
+concurrency:
+  group: publish-DeltaZulu.Kql-2.0.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QUALIFIED_SHA: eab8a695ea4b539148c1998afb4e13cb5ebc00e4
+      PACKAGE_FILE: DeltaZulu.Kql.2.0.0.nupkg
+      PACKAGE_HASH: dd5c4b69554c1e6900124cc9b149ee837592ed053736f701ba7d0e4c923b1002
+      RELEASE_TAG: v2.0.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Verify release approval and qualified source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          m=json.loads(Path('.github/release/DeltaZulu.Kql.2.0.0.json').read_text())
+          assert m=={'package': 'DeltaZulu.Kql', 'version': '2.0.0', 'source': os.environ['QUALIFIED_SHA'], 'sha256': os.environ['PACKAGE_HASH'], 'qualification_run': 46248431756}
+          PY
+          test "$(gh api repos/DeltaZulu-OU/RxKql/actions/runs/46248431756 --jq '.conclusion')" = success
+          test "$(gh api repos/DeltaZulu-OU/RxKql/actions/runs/46248431756 --jq '.head_sha')" = 820027d505528f4f5f9f705e4b852873815a90b3
+          git merge-base --is-ancestor "$QUALIFIED_SHA" HEAD
+          git diff --exit-code "$QUALIFIED_SHA" HEAD -- . ':(exclude).github/**'
+          existing="$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")"
+          test -z "$existing"
+      - uses: actions/download-artifact@v7
+        with:
+          name: qualified-release-packages
+          repository: DeltaZulu-OU/RxKql
+          run-id: 46248431756
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qualified
+      - name: Verify exact archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qualified"
+          printf '%s  %s\n' "$PACKAGE_HASH" "$PACKAGE_FILE" | sha256sum -c -
+      - name: Publish qualified archive to organisation package feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet nuget push "$RUNNER_TEMP/qualified/$PACKAGE_FILE" --source https://nuget.pkg.github.com/DeltaZulu-OU/index.json --api-key "$GH_TOKEN"
+      - name: Create release for qualified source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" --target "$QUALIFIED_SHA" --title "DeltaZulu.Kql 2.0.0" --notes "Qualified by RxKql CI run 46248431756. Package SHA-256: $PACKAGE_HASH. Requires Kusto.Language 12.4.1." "$RUNNER_TEMP/qualified/$PACKAGE_FILE"
