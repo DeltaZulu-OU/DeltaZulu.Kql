@@ -1,0 +1,26 @@
+name: Aligned Kusto dependency lock capture
+on:
+  push:
+    branches: [build/align-kusto-language]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Capture aligned locks
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore DeltaZulu.Kql.slnx --force-evaluate -p:RestoreLockedMode=false
+          while IFS= read -r path; do printf 'LOCKFILE %s %s\n' "$path" "$(base64 -w0 "$path")"; done < <(git diff --name-only -- ':(glob)**/packages.lock.json')
+          dotnet restore DeltaZulu.Kql.slnx --locked-mode
+          dotnet build DeltaZulu.Kql.slnx -c Release --no-restore
+          dotnet test DeltaZulu.Kql.slnx -c Release --no-build --no-restore
+          dotnet package list --project DeltaZulu.Kql.slnx --vulnerable --include-transitive --no-restore
