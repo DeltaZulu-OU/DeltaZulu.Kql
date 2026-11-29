@@ -1,12 +1,16 @@
-name: Aligned Kusto dependency lock capture
+name: Aligned Kusto candidate qualification
 on:
   push:
     branches: [build/align-kusto-language]
 permissions:
   contents: read
 jobs:
-  capture:
-    runs-on: ubuntu-latest
+  qualify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -14,13 +18,11 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - name: Capture aligned locks
+      - run: dotnet restore DeltaZulu.Kql.slnx --locked-mode
+      - name: Verify committed locks
         shell: bash
-        run: |
-          set -euo pipefail
-          dotnet restore DeltaZulu.Kql.slnx --force-evaluate -p:RestoreLockedMode=false
-          while IFS= read -r path; do printf 'LOCKFILE %s %s\n' "$path" "$(base64 -w0 "$path")"; done < <(git diff --name-only -- ':(glob)**/packages.lock.json')
-          dotnet restore DeltaZulu.Kql.slnx --locked-mode
-          dotnet build DeltaZulu.Kql.slnx -c Release --no-restore
-          dotnet test DeltaZulu.Kql.slnx -c Release --no-build --no-restore
-          dotnet package list --project DeltaZulu.Kql.slnx --vulnerable --include-transitive --no-restore
+        run: test -z "$(git status --porcelain --untracked-files=all -- ':(glob)**/packages.lock.json')"
+      - run: dotnet build DeltaZulu.Kql.slnx -c Release --no-restore
+      - run: dotnet test DeltaZulu.Kql.slnx -c Release --no-build --no-restore
+      - run: dotnet package list --project DeltaZulu.Kql.slnx --vulnerable --include-transitive --no-restore
+      - run: dotnet pack src/DeltaZulu.Kql/DeltaZulu.Kql.csproj -c Release --no-build --no-restore -p:PackageVersion=1.1.0-qualification -o candidate
