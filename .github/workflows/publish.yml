@@ -111,41 +111,23 @@ jobs:
       - name: Build solution
         run: dotnet build DeltaZulu.Kql.slnx --configuration Release --no-restore
 
-      # Both halves of the version span (CON-0006). Publishing an assembly that
-      # has only been exercised against 9.2.0 would ship the span unverified.
-      - name: Run conformance tests against Kusto.Language 9.2.0
-        run: dotnet test tests/DeltaZulu.Kql.Tests/DeltaZulu.Kql.Tests.csproj --configuration Release --no-build --no-restore
-
-      - name: Run conformance tests against Kusto.Language 12.4.1
-        run: dotnet test tests/DeltaZulu.Kql.Tests.V1241/DeltaZulu.Kql.Tests.V1241.csproj --configuration Release --no-build --no-restore
+      - name: Run conformance tests
+        run: dotnet test DeltaZulu.Kql.slnx --configuration Release --no-build --no-restore
 
       - name: Pack library
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.package_version }}
         run: dotnet pack src/DeltaZulu.Kql/DeltaZulu.Kql.csproj --configuration Release --no-build --no-restore --output "$PACKAGE_OUTPUT" /p:PackageVersion="$PACKAGE_VERSION"
 
-      - name: Verify the Kusto.Language dependency is a minimum, not a pin
+      - name: Verify exact aligned Kusto dependency
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.package_version }}
         shell: bash
         run: |
           set -euo pipefail
           package="$PACKAGE_OUTPUT/DeltaZulu.Kql.$PACKAGE_VERSION.nupkg"
-          unzip -l "$package"
           unzip -Z1 "$package" | grep -Fx 'lib/net10.0/DeltaZulu.Kql.dll'
-
-          # CON-0006: a bracket pin here would make this assembly unloadable in
-          # one of the two host processes. Fail the publish rather than ship it.
-          nuspec="$(unzip -p "$package" DeltaZulu.Kql.nuspec)"
-          echo "$nuspec" | grep -q 'id="Microsoft.Azure.Kusto.Language" version="9.2.0"' || {
-            echo "Kusto.Language dependency is not the expected open-ended minimum 9.2.0." >&2
-            echo "$nuspec" | grep -i kusto >&2
-            exit 1
-          }
-          if echo "$nuspec" | grep -iE 'id="Microsoft.Azure.Kusto.Language"[^>]*version="\[' ; then
-            echo "Kusto.Language is bracket-pinned. See CON-0006." >&2
-            exit 1
-          fi
+          unzip -p "$package" DeltaZulu.Kql.nuspec | grep -F 'id="Microsoft.Azure.Kusto.Language" version="[12.4.1]"'
 
       - name: Create release tag
         env:

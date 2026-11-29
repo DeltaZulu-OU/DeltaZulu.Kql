@@ -11,6 +11,4 @@ only what that package does not answer.
 The type is **declared, never inspected**. Deriving a KQL type by examining a CLR
 value's runtime type is a defect.
 
-Referenced at a **minimum** of Kusto.Language 9.2.0, never bracket-pinned: this
-assembly must bind against 9.2.0 in the agent process and 12.4.1 in the platform
-process.
+Version 2.0.0 requires exact Kusto.Language 12.4.1. Rebuild typed consumers against the aligned assembly; this is a dependency-identity breaking change from 1.x. Scalar semantics are unchanged.

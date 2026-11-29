@@ -17,25 +17,17 @@ namespace DeltaZulu.Kql;
 /// <c>Is*</c> predicates — is deliberately <b>not</b> re-exposed here.
 /// </para>
 /// <para>
-/// <b>Version span.</b> This assembly must bind against Kusto.Language 9.2.0 in the
-/// Agent's process and 12.4.1 in Platform's (CON-0006), so it uses only the four
-/// members verified identical across both. Two things inside that surface are not
-/// identical, and both are handled by name rather than by symbol reference:
-/// <see cref="ScalarTypes.All"/> membership differs (CON-0003) and the
-/// <c>single</c> alias exists only in 9.2.0 (CON-0005).
+/// <b>Dependency alignment.</b> Version 2.0.0 targets Kusto.Language 12.4.1 in all
+/// supported hosts. Preserve the established ten-type surface and alias policy
+/// (CON-0003, CON-0005); historical version-span results remain evidence.
 /// </para>
 /// </remarks>
 public static class KqlTypes
 {
-    // Filtering by NAME, not by symbol reference, is load-bearing. ScalarTypes.Null
-    // does not exist as a member in 9.2.0, so `s != ScalarTypes.Null` would not
-    // compile there; and All has eleven members in 9.2.0 against twelve in 12.4.1.
-    // Excluding these two by name yields the identical ten-member set on both.
+    // Keep the established scalar surface independent of newly exposed types.
     private static readonly string[] ExcludedFromSurface = ["type", "null"];
 
-    // `single` resolves to `real` in 9.2.0 and to nothing in 12.4.1. Delegating
-    // blindly would make FromName process-dependent for exactly one input, so this
-    // assembly takes an explicit position instead: rejected on both. See FromName.
+    // Preserve the established rejection of the historical alias (CON-0005).
     private const string VersionDivergentAlias = "single";
 
     private static readonly FrozenDictionary<string, Type> Carriers;

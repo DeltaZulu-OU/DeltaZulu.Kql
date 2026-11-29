@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Minimum, not exact. See Directory.Packages.props and CON-0006. -->
+    <!-- Exact aligned dependency. See Directory.Packages.props and CON-0006. -->
     <PackageReference Include="Microsoft.Azure.Kusto.Language" />
   </ItemGroup>
 
