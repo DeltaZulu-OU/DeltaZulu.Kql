@@ -1,0 +1,24 @@
+name: Verify qualified Kql release archive access
+on:
+  push:
+    branches: [build/align-kusto-language]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: qualified-release-packages
+          repository: DeltaZulu-OU/RxKql
+          run-id: 46248431756
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qualified
+      - name: Verify exact Kql archive hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qualified"
+          echo 'dd5c4b69554c1e6900124cc9b149ee837592ed053736f701ba7d0e4c923b1002  DeltaZulu.Kql.2.0.0.nupkg' | sha256sum -c -
