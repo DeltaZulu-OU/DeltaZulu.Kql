@@ -259,6 +259,26 @@ public sealed class TryNormalizeTests
         AssertRejected(new ThrowingObject(), ScalarTypes.String, KqlLossReason.Unrepresentable);
     }
 
+    [TestMethod]
+    public void DynamicIntoString_PreservesInvariantFormattingAndNullRejection()
+    {
+        AssertAccepted(new InvariantFormatter(), ScalarTypes.String, "invariant");
+        AssertRejected(new NullFormatter(), ScalarTypes.String, KqlLossReason.Unrepresentable);
+    }
+
+    private sealed class InvariantFormatter : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? provider) =>
+            ReferenceEquals(provider, System.Globalization.CultureInfo.InvariantCulture)
+                ? "invariant"
+                : throw new InvalidOperationException("Unexpected culture");
+    }
+
+    private sealed class NullFormatter : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? provider) => null!;
+    }
+
     private sealed class ThrowingObject
     {
         public override string ToString() => throw new InvalidOperationException("Cannot render value");
