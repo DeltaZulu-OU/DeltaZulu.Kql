@@ -1,0 +1,45 @@
+name: Package version guard checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/check_package_version.py'
+      - '.github/scripts/test_check_package_version.py'
+      - '.github/workflows/package-version-guard.yml'
+      - '.github/workflows/publish.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Test comparison and rejection behaviour
+        run: python3 -m unittest discover -s .github/scripts -p test_check_package_version.py
+      - name: Read current published identities without publishing
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --user "$GITHUB_ACTOR:$GITHUB_TOKEN" \
+            https://nuget.pkg.github.com/DeltaZulu-OU/download/deltazulu.kql/index.json \
+            --output "$RUNNER_TEMP/kql-published.json"
+          git ls-remote --tags --refs origin 'refs/tags/v*' > "$RUNNER_TEMP/kql-tags.txt"
+          PYTHONPATH=.github/scripts python3 - "$RUNNER_TEMP/kql-published.json" "$RUNNER_TEMP/kql-tags.txt" <<'PY'
+          import pathlib,sys
+          from check_package_version import published_versions, ensure_forward, version_key
+          versions=published_versions(pathlib.Path(sys.argv[1]).read_text(),pathlib.Path(sys.argv[2]).read_text())
+          highest=max(versions,key=version_key)
+          try:
+              ensure_forward(highest,versions)
+          except ValueError:
+              print("Confirmed rejection of existing identity",highest)
+          else:
+              raise SystemExit("Existing identity was accepted")
+          PY
