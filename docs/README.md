@@ -14,6 +14,6 @@ Estate-wide architectural policy, Constraints, the current target and planning a
 
 ## Local scope
 
-KQL scalar type/normalization ownership remains here; the library is not the stream-query runtime or general backend transpiler. Forward datetime compatibility and cross-version conformance remain C03/C14 verification topics.
+KQL scalar type/normalization ownership remains here; the library is not the stream-query runtime or general backend transpiler. Forward UTC datetime fidelity and current consumer conformance remain C03/C14 verification topics. [DEC-0039](https://github.com/DeltaZulu-OU/docs/blob/master/decisions/DEC-0039-pre-release-compatibility-policy.md) excludes backward compatibility with earlier DeltaZulu development contracts; external KQL/Kusto dependencies and current component interoperability remain qualified.
 
 Only tested behavior is verified; a target architecture or historical report is not proof of current runtime conformance.
