@@ -252,6 +252,18 @@ public sealed class TryNormalizeTests
         }
     }
 
+    [TestMethod]
+    public void DynamicIntoString_RejectsThrowingFormatter()
+    {
+        AssertRejected(new ThrowingFormatter(), ScalarTypes.String, KqlLossReason.Unrepresentable);
+    }
+
+    private sealed class ThrowingFormatter : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? provider) => throw new FormatException("Invalid value");
+        public override string ToString() => throw new InvalidOperationException("Cannot render value");
+    }
+
     private static void AssertAccepted(object input, ScalarSymbol target, object expected)
     {
         var ok = KqlTypes.TryNormalize(input, target, out var v, out var why);

@@ -12,7 +12,7 @@ on:
       - 'src/**'
       - 'tests/**'
   push:
-    branches: [ main, master ]
+    branches: [ main, master, fix/scalar-rendering-failure ]
     paths:
       - '.github/*.yml'
       - '.github/workflows/*.yml'
