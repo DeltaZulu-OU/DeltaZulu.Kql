@@ -256,6 +256,12 @@ public sealed class TryNormalizeTests
     public void DynamicIntoString_RejectsThrowingFormatter()
     {
         AssertRejected(new ThrowingFormatter(), ScalarTypes.String, KqlLossReason.Unrepresentable);
+        AssertRejected(new ThrowingObject(), ScalarTypes.String, KqlLossReason.Unrepresentable);
+    }
+
+    private sealed class ThrowingObject
+    {
+        public override string ToString() => throw new InvalidOperationException("Cannot render value");
     }
 
     private sealed class ThrowingFormatter : IFormattable

@@ -376,7 +376,18 @@ public static class KqlTypes
             return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
         }
 
-        var rendered = Convert.ToString(value, CultureInfo.InvariantCulture);
+        string? rendered;
+        try
+        {
+            rendered = Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        {
+            // Dynamic values may supply arbitrary conversion/formatting code.
+            // A failed conversion is a field-level rejection, not a batch failure.
+            return Reject(target, KqlLossReason.Unrepresentable, out result, out reason);
+        }
+
         return rendered is null
             ? Reject(target, KqlLossReason.Unrepresentable, out result, out reason)
             : Accept(KqlValue.String(rendered), out result, out reason);
